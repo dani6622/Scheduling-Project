@@ -1,0 +1,88 @@
+service: scheduling-platform-api
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: ${env:AWS_REGION, 'us-east-1'}
+  environment:
+    SCHEDULES_TABLE: ${env:SCHEDULES_TABLE, 'schedules'}
+    EXCEPTIONS_TABLE: ${env:EXCEPTIONS_TABLE, 'exceptions'}
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:PutItem
+            - dynamodb:GetItem
+            - dynamodb:UpdateItem
+            - dynamodb:Query
+            - dynamodb:Scan
+          Resource:
+            - arn:aws:dynamodb:${self:provider.region}:*:table/${self:provider.environment.SCHEDULES_TABLE}
+            - arn:aws:dynamodb:${self:provider.region}:*:table/${self:provider.environment.EXCEPTIONS_TABLE}
+
+functions:
+  createSchedule:
+    handler: src/handlers/schedules.createSchedule
+    events:
+      - http:
+          path: schedules
+          method: post
+          cors: true
+
+  updateAvailability:
+    handler: src/handlers/schedules.updateAvailability
+    events:
+      - http:
+          path: schedules/{id}/availability
+          method: put
+          cors: true
+
+  addException:
+    handler: src/handlers/schedules.addException
+    events:
+      - http:
+          path: schedules/{id}/exceptions
+          method: post
+          cors: true
+
+  getSlots:
+    handler: src/handlers/schedules.getSlots
+    events:
+      - http:
+          path: schedules/{id}/slots
+          method: get
+          cors: true
+
+resources:
+  Resources:
+    SchedulesTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.SCHEDULES_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: id
+            AttributeType: S
+        KeySchema:
+          - AttributeName: id
+            KeyType: HASH
+
+    ExceptionsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.EXCEPTIONS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: scheduleId
+            AttributeType: S
+          - AttributeName: id
+            AttributeType: S
+        KeySchema:
+          - AttributeName: scheduleId
+            KeyType: HASH
+          - AttributeName: id
+            KeyType: RANGE
+
+plugins:
+  - serverless-offline
